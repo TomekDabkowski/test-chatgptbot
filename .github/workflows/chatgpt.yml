@@ -13,7 +13,7 @@ jobs:
     if: startsWith(github.event.comment.body, '/chatgpt') && github.event.comment.user.login == github.repository_owner
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/github-script@v7
+      - uses: actions/github-script@v8
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
@@ -22,7 +22,9 @@ jobs:
             const res = await fetch('https://models.github.ai/inference/chat/completions', {
               method: 'POST',
               headers: {
+                'Accept': 'application/vnd.github+json',
                 'Authorization': `Bearer ${process.env.GITHUB_TOKEN}`,
+                'X-GitHub-Api-Version': '2022-11-28',
                 'Content-Type': 'application/json'
               },
               body: JSON.stringify({
@@ -30,8 +32,13 @@ jobs:
                 messages: [{ role: 'user', content: pytanie }]
               })
             });
-            const data = await res.json();
-            const odpowiedz = res.ok ? data.choices[0].message.content : 'Błąd: ' + JSON.stringify(data);
+            const tekst = await res.text();
+            let odpowiedz;
+            try {
+              odpowiedz = JSON.parse(tekst).choices[0].message.content;
+            } catch (e) {
+              odpowiedz = `Błąd – HTTP ${res.status}:\n\n${tekst}`;
+            }
             await github.rest.issues.createComment({
               owner: context.repo.owner,
               repo: context.repo.repo,
