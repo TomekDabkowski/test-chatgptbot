@@ -1,0 +1,40 @@
+name: ChatGPT bot
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  issues: write
+  models: read
+
+jobs:
+  odpowiedz:
+    if: startsWith(github.event.comment.body, '/chatgpt') && github.event.comment.user.login == github.repository_owner
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v7
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          script: |
+            const pytanie = context.payload.comment.body.replace(/^\/chatgpt\s*/, '');
+            const res = await fetch('https://models.github.ai/inference/chat/completions', {
+              method: 'POST',
+              headers: {
+                'Authorization': `Bearer ${process.env.GITHUB_TOKEN}`,
+                'Content-Type': 'application/json'
+              },
+              body: JSON.stringify({
+                model: 'openai/gpt-4o-mini',
+                messages: [{ role: 'user', content: pytanie }]
+              })
+            });
+            const data = await res.json();
+            const odpowiedz = res.ok ? data.choices[0].message.content : 'Błąd: ' + JSON.stringify(data);
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body: odpowiedz
+            });
